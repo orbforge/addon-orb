@@ -13,6 +13,7 @@ on:
 permissions:
   id-token: write
   contents: write
+  pull-requests: write
 
 jobs:
   build-image:
@@ -66,13 +67,20 @@ jobs:
         if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
         with:
           ref: main
-      - name: Update GH repository
+      - name: Open version bump PR
         if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          BRANCH="release/v${{ env.DOCKER_VERSION }}"
           sed -i 's/^version: \".*\"/version: \"${{ env.DOCKER_VERSION }}\"/' config.yaml
 
           git config --local user.name "GitHub Action"
           git config --local user.email "packages@orb.net"
+          git switch -c "$BRANCH"
           git add config.yaml
           git commit -m "Update version to ${{ env.DOCKER_VERSION }}"
-          git push origin main
+          git push origin "$BRANCH"
+          gh pr create --base main --head "$BRANCH" \
+            --title "Update version to ${{ env.DOCKER_VERSION }}" \
+            --body "Publishes v${{ env.DOCKER_VERSION }} to Home Assistant users. The image \`orbforge/orb-ha:${{ env.DOCKER_VERSION }}\` is already on Docker Hub."
